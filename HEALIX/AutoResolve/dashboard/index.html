@@ -1,0 +1,584 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HEALIX | Operations Console</title>
+<style>
+:root{--bg:#0b1220;--panel:#111c2e;--panel2:#162338;--line:#26374f;--text:#e8f0fb;--muted:#91a4bd;--cyan:#53d6e8;--green:#35d49a;--amber:#f4b860;--red:#ff6b78;--blue:#719cff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#14243a 0,#0b1220 55%);color:var(--text);font:14px/1.5 Inter,Segoe UI,Arial,sans-serif}
+button,input,select{font:inherit}button{cursor:pointer}
+.top{display:flex;align-items:center;justify-content:space-between;padding:18px 28px;border-bottom:1px solid var(--line);background:#0d1728dd;position:sticky;top:0;z-index:5;backdrop-filter:blur(12px)}
+.brand{display:flex;gap:12px;align-items:center;font-size:20px;font-weight:800;letter-spacing:.08em}.logo{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--cyan),#6488ff);color:#07111d;font-weight:900}
+.brand small{display:block;font-size:10px;color:var(--muted);letter-spacing:.18em;font-weight:600}
+.topright{display:flex;align-items:center;gap:10px}.pill{border:1px solid var(--line);padding:6px 10px;border-radius:999px;color:var(--muted);font-size:12px}.pill.live{color:var(--green);border-color:#24694f;background:#123126}
+.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:9px 13px;border-radius:9px}.btn.primary{background:var(--cyan);border-color:var(--cyan);color:#07131e;font-weight:700}.btn:hover{filter:brightness(1.12)}
+.layout{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:calc(100vh - 73px)}
+aside{padding:24px 15px;border-right:1px solid var(--line)}.nav{display:flex;flex-direction:column;gap:6px}.nav button{background:transparent;border:0;color:var(--muted);padding:12px 14px;text-align:left;border-radius:9px}.nav button.active,.nav button:hover{background:#1b2d46;color:var(--text)}.nav .ico{display:inline-block;width:24px;color:var(--cyan)}
+.asidefoot{margin-top:28px;padding:12px;color:var(--muted);font-size:12px;border:1px solid var(--line);border-radius:10px}
+main{padding:26px;max-width:1600px;width:100%;margin:auto}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin-bottom:22px}.heading h1{margin:0;font-size:27px;letter-spacing:-.03em}.heading p{margin:5px 0;color:var(--muted)}.actions{display:flex;gap:8px;flex-wrap:wrap}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}.card{background:linear-gradient(145deg,#142238,#101a2b);border:1px solid var(--line);border-radius:14px;padding:17px;min-width:0}.metric-label{color:var(--muted);font-size:12px}.metric{font-size:29px;font-weight:750;margin:7px 0 2px}.metric-foot{color:var(--muted);font-size:11px}.accent{color:var(--cyan)}.green{color:var(--green)}.amber{color:var(--amber)}.red{color:var(--red)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:16px}.section{background:#101b2c;border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:16px}.sectionhead{padding:15px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}.sectionhead h2{font-size:14px;margin:0;font-weight:700}.sectionbody{padding:16px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{text-align:left;color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;padding:11px 14px;border-bottom:1px solid var(--line)}td{padding:12px 14px;border-bottom:1px solid #1c2a3d}tr:last-child td{border-bottom:0}tbody tr:hover{background:#15243a}
+.status{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:999px;font-size:11px;font-weight:650;background:#263247;color:#b9c8da}.status:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}.status.ok{color:var(--green);background:#123326}.status.warn{color:var(--amber);background:#382b19}.status.bad{color:var(--red);background:#3a2029}.status.info{color:var(--cyan);background:#12313a}
+.incidentrow{cursor:pointer}.incidentrow.selected{background:#173047}.incidentrow td:first-child{color:var(--cyan);font-weight:700}
+.detail{display:grid;gap:12px}.detailbox{padding:12px;border:1px solid var(--line);border-radius:10px;background:#0c1626}.detailbox h3{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px}.detailbox p{margin:0;overflow-wrap:anywhere}.detailbox pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,Consolas,monospace;color:#bdd2e9}
+.formrow{display:flex;gap:8px;flex-wrap:wrap}.input{background:#0b1524;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-width:0}.input.token{width:min(390px,100%)}.empty{padding:25px;color:var(--muted);text-align:center}.toast{position:fixed;bottom:20px;right:20px;background:#1b2b40;border:1px solid var(--line);padding:12px 16px;border-radius:10px;max-width:450px;z-index:10;box-shadow:0 10px 40px #0006}.small{font-size:12px;color:var(--muted)}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:1000px){.cards{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.layout{grid-template-columns:180px 1fr}main{padding:18px}}
+@media(max-width:650px){.layout{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line);padding:10px}.nav{flex-direction:row;overflow:auto}.nav button{white-space:nowrap}.asidefoot{display:none}.top{padding:12px}.topright .pill{display:none}main{padding:12px}.cards{gap:8px}.heading{flex-direction:column}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><div class="logo">H</div><div>HEALIX<small>INCIDENT OPERATIONS CONSOLE</small></div></div>
+  <div class="topright"><span id="connection" class="pill">API disconnected</span><button class="btn" onclick="refreshAll()">↻ Refresh</button></div>
+</header>
+
+<div class="layout">
+<aside>
+  <nav class="nav">
+    <button class="active" data-view="overview"><span class="ico">◈</span>Overview</button>
+    <button data-view="incidents"><span class="ico">◎</span>Incidents</button>
+    <button data-view="cluster"><span class="ico">▦</span>Cluster</button>
+    <button data-view="audit"><span class="ico">≋</span>Audit trail</button>
+    <button data-view="actions"><span class="ico">⚙</span>Actions & scan</button>
+  </nav>
+  <div class="asidefoot"><b>Human-in-the-loop</b><br>Remediation is gated by approval. Verification follows execution.</div>
+</aside>
+
+<main>
+  <div class="heading">
+    <div>
+      <h1 id="pageTitle">Operations overview</h1>
+      <p id="pageSub">Live telemetry and incident state from the HEALIX API.</p>
+    </div>
+    <div class="actions"><span class="pill live">● LIVE CLUSTER</span></div>
+  </div>
+
+  <section class="cards">
+    <div class="card"><div class="metric-label">Open incidents</div><div class="metric amber" id="mOpen">—</div><div class="metric-foot">Escalated / approval pending</div></div>
+    <div class="card"><div class="metric-label">Resolved incidents</div><div class="metric green" id="mResolved">—</div><div class="metric-foot">Verified recovery outcomes</div></div>
+    <div class="card"><div class="metric-label">Deployments healthy</div><div class="metric green" id="mDeploy">—</div><div class="metric-foot" id="mDeployFoot">Live cluster status</div></div>
+    <div class="card"><div class="metric-label">Pods running</div><div class="metric accent" id="mPods">—</div><div class="metric-foot">Observed across namespaces</div></div>
+  </section>
+
+  <div id="viewContent"></div>
+</main>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script>
+const API = "http://127.0.0.1:8000";
+
+let token = localStorage.getItem("healix.api_token") || "";
+let incidents = [];
+let deployments = [];
+let pods = [];
+let auditData = null;
+let selectedIncident = null;
+let currentView = "overview";
+
+const $ = id => document.getElementById(id);
+
+function esc(x) {
+    return String(x ?? "—").replace(/[&<>"']/g, c => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    }[c]));
+}
+
+function toast(msg) {
+    $("toast").textContent = msg;
+    $("toast").hidden = false;
+    setTimeout(() => $("toast").hidden = true, 4500);
+}
+
+async function api(path, opts = {}) {
+    const h = {"Content-Type": "application/json"};
+
+    if (token) {
+        h.Authorization = "Bearer " + token;
+    }
+
+    const r = await fetch(API + path, {
+        ...opts,
+        headers: {...h, ...opts.headers}
+    });
+
+    const txt = await r.text();
+    let data;
+
+    try {
+        data = JSON.parse(txt);
+    } catch {
+        data = txt;
+    }
+
+    if (!r.ok) {
+        throw Error(`${r.status} ${path}: ${data?.detail || txt}`);
+    }
+
+    return data;
+}
+
+function status(s) {
+    s = String(s || "UNKNOWN").toUpperCase();
+
+    let cls = ["READY", "RUNNING", "RESOLVED", "HEALTHY", "SUCCEEDED"].includes(s)
+        ? "ok"
+        : ["ESCALATED", "PENDING", "AWAITING_APPROVAL", "EXPIRED"].includes(s)
+        ? "warn"
+        : ["FAILED", "CRASHLOOPBACKOFF", "ERROR", "UNHEALTHY"].includes(s)
+        ? "bad"
+        : "info";
+
+    return `<span class="status ${cls}">${esc(s.replaceAll("_", " "))}</span>`;
+}
+
+function table(headers, rows) {
+    return `<div class="tablewrap">
+        <table>
+            <thead>
+                <tr>${headers.map(x => `<th>${esc(x)}</th>`).join("")}</tr>
+            </thead>
+            <tbody>${rows || ""}</tbody>
+        </table>
+    </div>`;
+}
+
+function incidentRows() {
+    return incidents.map(i => `
+        <tr class="incidentrow ${selectedIncident === i.id ? "selected" : ""}"
+            onclick="selectIncident('${esc(i.id)}')">
+            <td>${esc(i.id)}</td>
+            <td>${esc(i.namespace || "")}/${esc(i.deployment || i.pod || "—")}</td>
+            <td>${esc(i.category || i.type || "—")}</td>
+            <td>${status(i.state)}</td>
+            <td>${esc(i.severity || "—")}</td>
+        </tr>
+    `).join("");
+}
+
+function renderOverview() {
+    return `
+        <div class="grid2">
+            <section class="section">
+                <div class="sectionhead">
+                    <h2>Incident registry</h2>
+                    <button class="btn" onclick="loadIncidents()">Reload</button>
+                </div>
+                ${table(["ID", "Workload", "Category", "State", "Severity"], incidentRows())}
+                <div class="sectionbody small">
+                    Select an incident in the Incidents tab to inspect diagnosis, proposed plan, approval and verification.
+                </div>
+            </section>
+
+            <section class="section">
+                <div class="sectionhead">
+                    <h2>Cluster snapshot</h2>
+                    <button class="btn" onclick="loadCluster()">Reload</button>
+                </div>
+                <div class="sectionbody" id="miniCluster">${clusterSummary()}</div>
+            </section>
+        </div>
+
+        <section class="section">
+            <div class="sectionhead"><h2>System connection</h2></div>
+            <div class="sectionbody small">
+                API: ${esc(API)} · source: live Kubernetes API · refresh interval: 15 seconds
+            </div>
+        </section>
+    `;
+}
+
+function clusterSummary() {
+    // Defensive guard: never call filter or slice on a non-array.
+    if (!Array.isArray(deployments)) deployments = [];
+    if (!Array.isArray(pods)) pods = [];
+
+    let ready = deployments.filter(d =>
+        Number(d.ready_replicas ?? d.ready ?? 0) >=
+        Number(d.replicas ?? d.desired ?? 1)
+    ).length;
+
+    return `
+        <p><b>${deployments.length}</b> deployments ·
+        <b class="green">${ready}</b> healthy</p>
+        <p><b>${pods.length}</b> pods observed</p>
+        ${deployments.slice(0, 5).map(d =>
+            `<p>${esc(d.namespace)}/${esc(d.name)}
+            ${status(d.status || `${d.ready_replicas}/${d.replicas}`)}</p>`
+        ).join("") || '<p class="small">No deployment data loaded.</p>'}
+    `;
+}
+
+function renderIncidents() {
+    return `
+        <section class="section">
+            <div class="sectionhead">
+                <h2>Live incident registry</h2>
+                <button class="btn" onclick="loadIncidents()">Refresh incidents</button>
+            </div>
+
+            ${table(
+                ["Incident", "Namespace / workload", "Category", "State", "Severity"],
+                incidentRows()
+            )}
+
+            <div class="sectionbody detail" id="incidentDetail">
+                ${selectedIncident
+                    ? '<div class="small">Loading incident details…</div>'
+                    : '<div class="empty">Select an incident row to view its diagnosis and remediation evidence.</div>'}
+            </div>
+        </section>
+    `;
+}
+
+function renderCluster() {
+    return `
+        <section class="section">
+            <div class="sectionhead">
+                <h2>Deployments</h2>
+                <button class="btn" onclick="loadCluster()">Refresh cluster</button>
+            </div>
+
+            ${table(
+                ["Namespace", "Deployment", "Ready", "Status", "Image"],
+                deployments.map(d => `
+                    <tr>
+                        <td>${esc(d.namespace)}</td>
+                        <td>${esc(d.name)}</td>
+                        <td>${esc(d.ready_replicas ?? d.ready ?? "—")}/${esc(d.replicas ?? d.desired ?? "—")}</td>
+                        <td>${status(d.status)}</td>
+                        <td>${esc(d.image || "—")}</td>
+                    </tr>
+                `).join("")
+            )}
+        </section>
+
+        <section class="section">
+            <div class="sectionhead">
+                <h2>Pods</h2>
+                <span class="small">${pods.length} observed</span>
+            </div>
+
+            ${table(
+                ["Namespace", "Pod", "Phase", "Ready", "Restarts", "Node"],
+                pods.map(p => `
+                    <tr>
+                        <td>${esc(p.namespace)}</td>
+                        <td>${esc(p.name)}</td>
+                        <td>${status(p.phase || p.status)}</td>
+                        <td>${esc(p.ready ?? "—")}</td>
+                        <td>${esc(p.restarts ?? "—")}</td>
+                        <td>${esc(p.node || p.node_name || "—")}</td>
+                    </tr>
+                `).join("")
+            )}
+        </section>
+    `;
+}
+
+function renderAudit() {
+    let ev = Array.isArray(auditData)
+        ? auditData
+        : (auditData?.events || []);
+
+    return `
+        <section class="section">
+            <div class="sectionhead">
+                <h2>Audit trail</h2>
+                <button class="btn" onclick="loadAudit()">Refresh audit</button>
+            </div>
+
+            ${table(
+                ["Sequence", "Timestamp", "Incident", "Event", "Actor", "Data"],
+                ev.map(e => `
+                    <tr>
+                        <td>${esc(e.seq ?? e.id)}</td>
+                        <td>${esc(e.ts ?? e.timestamp)}</td>
+                        <td>${esc(e.incident_id || "—")}</td>
+                        <td>${esc(e.type || e.event)}</td>
+                        <td>${esc(e.actor || "—")}</td>
+                        <td>${esc(JSON.stringify(e.data || {}))}</td>
+                    </tr>
+                `).join("")
+            )}
+        </section>
+    `;
+}
+
+function renderActions() {
+    return `
+        <section class="section">
+            <div class="sectionhead"><h2>Scan & connection</h2></div>
+
+            <div class="sectionbody">
+                <p>Trigger a fresh scan of the live cluster to discover incident candidates.</p>
+
+                <button class="btn primary" onclick="scanNow()">▶ Run live scan</button>
+
+                <hr style="border-color:var(--line);margin:20px 0">
+
+                <label>API bearer token (stored in this browser only)</label>
+
+                <div class="formrow" style="margin-top:8px">
+                    <input
+                        id="tokenInput"
+                        class="input token"
+                        type="password"
+                        placeholder="Paste admin token (not Bearer prefix)"
+                        value="${esc(token)}"
+                    >
+
+                    <button class="btn primary" onclick="saveToken()">Save & connect</button>
+                    <button class="btn" onclick="clearToken()">Clear</button>
+                </div>
+
+                <p class="small">
+                    Token is stored in localStorage on this browser. Do not share screenshots containing it.
+                </p>
+
+                <p id="apiInfo" class="small"></p>
+            </div>
+        </section>
+    `;
+}
+
+function render() {
+    const titles = {
+        overview: ["Operations overview", "Live telemetry and incident state from the HEALIX API."],
+        incidents: ["Incident management", "Investigate diagnosis, plan, approval and verification."],
+        cluster: ["Cluster health", "Live workloads fetched from Kubernetes through HEALIX."],
+        audit: ["Audit trail", "Recorded actions and accountability evidence."],
+        actions: ["Actions & connection", "Run scan and configure API access."]
+    };
+
+    $("pageTitle").textContent = titles[currentView][0];
+    $("pageSub").textContent = titles[currentView][1];
+
+    document.querySelectorAll(".nav button").forEach(b =>
+        b.classList.toggle("active", b.dataset.view === currentView)
+    );
+
+    $("viewContent").innerHTML = ({
+        overview: renderOverview,
+        incidents: renderIncidents,
+        cluster: renderCluster,
+        audit: renderAudit,
+        actions: renderActions
+    })[currentView]();
+
+    if (currentView === "incidents" && selectedIncident) {
+        setTimeout(loadIncidentDetail, 0);
+    }
+}
+
+async function loadIncidents() {
+    try {
+        incidents = await api("/api/incidents");
+
+        if (!Array.isArray(incidents)) {
+            incidents = incidents.items || incidents.incidents || [];
+        }
+
+        $("mOpen").textContent = incidents.filter(i =>
+            ["ESCALATED", "AWAITING_APPROVAL", "ROLLED_BACK", "REJECTED"].includes(i.state)
+        ).length;
+
+        $("mResolved").textContent = incidents.filter(i =>
+            i.state === "RESOLVED"
+        ).length;
+
+        render();
+
+    } catch (e) {
+        toast("Incidents: " + e.message);
+        throw e;
+    }
+}
+
+/*
+ * FIXED loadCluster()
+ *
+ * Deployment response is normalized immediately after fetching it.
+ * This prevents render() from receiving a deployment object instead
+ * of an array while the pods API request is still pending.
+ */
+async function loadCluster() {
+    try {
+        // Fetch deployments
+        deployments = await api("/api/cluster/deployments");
+
+        // Normalize deployment response BEFORE the next await
+        if (!Array.isArray(deployments)) {
+            deployments = deployments.items || deployments.deployments || [];
+        }
+
+        // Fetch pods
+        pods = await api("/api/cluster/pods?namespace=healix-demo");
+
+        // Normalize pod response
+        if (!Array.isArray(pods)) {
+            pods = pods.items || pods.pods || [];
+        }
+
+        // Update deployment health metric
+        $("mDeploy").textContent =
+            deployments.filter(d =>
+                Number(d.ready_replicas ?? d.ready ?? 0) >=
+                Number(d.replicas ?? d.desired ?? 1)
+            ).length + "/" + deployments.length;
+
+        $("mDeployFoot").textContent = "Ready / total deployments";
+        $("mPods").textContent = pods.length;
+
+        render();
+
+    } catch (e) {
+        toast("Cluster: " + e.message);
+        throw e;
+    }
+}
+
+async function loadAudit() {
+    try {
+        auditData = await api("/api/audit");
+        render();
+    } catch (e) {
+        toast("Audit: " + e.message);
+        throw e;
+    }
+}
+
+async function loadIncidentDetail() {
+    try {
+        const i = await api(
+            "/api/incidents/" + encodeURIComponent(selectedIncident)
+        );
+
+        $("incidentDetail").innerHTML = `
+            <div class="detailbox">
+                <h3>Incident summary</h3>
+                <p><b>${esc(i.id)}</b> · ${status(i.state)} ·
+                ${esc(i.namespace)}/${esc(i.deployment)}</p>
+                <p>${esc(i.title || i.category || "")}</p>
+            </div>
+
+            <div class="detailbox">
+                <h3>Diagnosis</h3>
+                <pre>${esc(JSON.stringify(
+                    i.diagnosis || i.analysis || i.result?.diagnosis || {},
+                    null, 2
+                ))}</pre>
+            </div>
+
+            <div class="detailbox">
+                <h3>Proposed remediation plan</h3>
+                <pre>${esc(JSON.stringify(
+                    i.plan || i.proposed_fix || i.result?.plan || {},
+                    null, 2
+                ))}</pre>
+            </div>
+
+            <div class="detailbox">
+                <h3>Verification / result</h3>
+                <pre>${esc(JSON.stringify(
+                    i.result?.verification || i.verification || i.result || {},
+                    null, 2
+                ))}</pre>
+            </div>
+
+            <div class="detailbox">
+                <h3>Timeline</h3>
+                <pre>${esc(JSON.stringify(i.events || [], null, 2))}</pre>
+            </div>
+        `;
+
+    } catch (e) {
+        $("incidentDetail").innerHTML =
+            `<div class="detailbox red">${esc(e.message)}</div>`;
+    }
+}
+
+function selectIncident(id) {
+    selectedIncident = id;
+    currentView = "incidents";
+    render();
+}
+
+async function scanNow() {
+    try {
+        const r = await api("/api/scan", {
+            method: "POST",
+            body: "{}"
+        });
+
+        toast("Scan completed: " + JSON.stringify(r));
+        await refreshAll();
+
+    } catch (e) {
+        toast("Scan: " + e.message);
+    }
+}
+
+function saveToken() {
+    token = $("tokenInput").value.trim().replace(/^Bearer\s+/i, "");
+    localStorage.setItem("healix.api_token", token);
+    toast("Token saved locally. Connecting…");
+    refreshAll();
+}
+
+function clearToken() {
+    token = "";
+    localStorage.removeItem("healix.api_token");
+    toast("Token cleared");
+    render();
+}
+
+async function refreshAll() {
+    try {
+        await Promise.all([
+            loadIncidents(),
+            loadCluster(),
+            loadAudit()
+        ]);
+
+        $("connection").textContent = "API connected";
+        $("connection").className = "pill live";
+
+    } catch (e) {
+        $("connection").textContent = "API error";
+        $("connection").className = "pill";
+    }
+}
+
+// Navigation
+document.querySelectorAll(".nav button").forEach(b => {
+    b.addEventListener("click", () => {
+        currentView = b.dataset.view;
+        render();
+    });
+});
+
+// Initial dashboard rendering
+render();
+
+if (!token) {
+    currentView = "actions";
+    render();
+} else {
+    refreshAll();
+}
+
+// Automatic refresh every 15 seconds
+setInterval(() => {
+    if (token) refreshAll();
+}, 15000);
+</script>
+</body>
+</html>

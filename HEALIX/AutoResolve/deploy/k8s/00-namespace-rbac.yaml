@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: healix-system
+  labels: {pod-security.kubernetes.io/enforce: restricted}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: healix, namespace: healix-system}
+automountServiceAccountToken: true
+---
+# Monitoring: read-only, cluster-wide. No secrets, no write verbs.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: healix-monitor}
+rules:
+  - apiGroups: [""]
+    resources: [namespaces, pods, pods/log, events]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: healix-monitor}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: healix-monitor}
+subjects: [{kind: ServiceAccount, name: healix, namespace: healix-system}]
+---
+# Remediation: write access to Deployments ONLY in explicitly enabled namespaces (a Role, not a ClusterRole).
+# Apply one Role+RoleBinding per namespace listed in HEALIX_REMEDIATION_NAMESPACES.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: healix-remediate, namespace: healix-demo}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: healix-remediate, namespace: healix-demo}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: healix-remediate}
+subjects: [{kind: ServiceAccount, name: healix, namespace: healix-system}]

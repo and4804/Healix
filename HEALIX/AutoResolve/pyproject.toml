@@ -1,0 +1,21 @@
+[project]
+name = "healix"
+version = "0.1.0"
+description = "HEALIX: Kubernetes incident detection, diagnosis and safe self-healing (includes the AutoResolve simulator)"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+live = ["kubernetes>=30", "fastapi>=0.110", "uvicorn>=0.29", "pydantic>=2"]
+dev = ["httpx"]
+
+[project.scripts]
+autoresolve = "autoresolve.cli:main"
+healix = "healix.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["autoresolve", "healix", "healix.backends"]

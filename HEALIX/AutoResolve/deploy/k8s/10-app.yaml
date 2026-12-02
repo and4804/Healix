@@ -1,0 +1,66 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: healix-config, namespace: healix-system}
+data:
+  HEALIX_BACKEND: kubernetes
+  HEALIX_MODE: APPROVAL
+  HEALIX_IN_CLUSTER: "true"
+  HEALIX_REMEDIATION_NAMESPACES: healix-demo
+  HEALIX_RECONCILE_INTERVAL_S: "30"
+  HEALIX_UNHEALTHY_GRACE_S: "60"
+  HEALIX_DB: /data/healix.db
+---
+# Create before applying (never commit real tokens):
+#   kubectl -n healix-system create secret generic healix-secrets \
+#     --from-literal=HEALIX_API_TOKENS="alice=$(openssl rand -hex 16):approver,viewer=$(openssl rand -hex 16):viewer"
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: healix-data, namespace: healix-system}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: healix, namespace: healix-system}
+spec:
+  replicas: 1          # single writer: SQLite. Multi-replica requires the PostgreSQL store (not implemented yet).
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: healix}}
+  template:
+    metadata: {labels: {app: healix}}
+    spec:
+      serviceAccountName: healix
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: healix
+          image: healix:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 8000, name: http}]
+          envFrom:
+            - configMapRef: {name: healix-config}
+            - secretRef: {name: healix-secrets}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 384Mi}}
+          livenessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 20}
+          readinessProbe: {httpGet: {path: /readyz, port: http}, periodSeconds: 10}
+          volumeMounts: [{name: data, mountPath: /data}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - {name: data, persistentVolumeClaim: {claimName: healix-data}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: healix, namespace: healix-system}
+spec:
+  selector: {app: healix}
+  ports: [{port: 80, targetPort: http}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: healix, namespace: healix-system}
+spec:
+  podSelector: {matchLabels: {app: healix}}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: 8000}]

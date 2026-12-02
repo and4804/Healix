@@ -1,0 +1,35 @@
+# Virtual environments
+.venv/
+.venv-1/
+.venv312/
+**/.venv/
+**/.venv-1/
+**/.venv312/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+.env.*
+.env.token
+
+# Databases
+*.db
+*.db-shm
+*.db-wal
+
+# IDE
+.vscode/
+
+# Generated databases
+**/data/chroma/
+
+# Python package metadata
+**/*.egg-info/
+
+# Backup files
+*.bak
+*.backup
+*_backup.*

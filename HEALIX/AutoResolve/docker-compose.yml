@@ -1,0 +1,24 @@
+# Runs HEALIX against YOUR kubeconfig (read-only mount). Default mode is APPROVAL.
+# Required: export HEALIX_API_TOKENS='alice=<16+ char secret>:approver,viewer1=<16+ char secret>:viewer'
+services:
+  healix:
+    build: .
+    image: healix:0.1.0
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      HEALIX_BACKEND: ${HEALIX_BACKEND:-kubernetes}
+      HEALIX_MODE: ${HEALIX_MODE:-APPROVAL}
+      HEALIX_KUBECONFIG: /kube/config
+      HEALIX_REMEDIATION_NAMESPACES: ${HEALIX_REMEDIATION_NAMESPACES:-}
+      HEALIX_API_TOKENS: ${HEALIX_API_TOKENS:?set HEALIX_API_TOKENS}
+    volumes:
+      - healix-data:/data
+      - ${KUBECONFIG_PATH:-~/.kube/config}:/kube/config:ro
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Kind clusters listen on 127.0.0.1; on Linux use the host network so the kubeconfig address works.
+    # network_mode: host
+volumes:
+  healix-data: {}

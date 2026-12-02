@@ -1,0 +1,104 @@
+    def process(self, iid: str) -> dict:
+        with self.lock:
+            inc = self._get(iid)
+            if inc["state"] != DETECTED:
+                return self.view(iid)
+
+            ns, name = inc["namespace"], inc["deployment"]
+
+            # Evidence
+            try:
+                evidence = collect_evidence(self.backend, ns, name, self.s.restart_threshold)
+            except BackendError as exc:
+                self._emit(iid, "evidence_failed", error=str(exc))
+                return self._escalate(iid, f"Evidence collection failed: {exc}", [DETECTED])
+
+            self.store.update_incident(iid, self._now(), evidence=evidence)
+            self._emit(iid, "evidence_collected", gaps=evidence.get("gaps", []))
+
+            # Diagnosis
+            try:
+                diagnosis = self.diagnoser.diagnose(evidence)
+            except Exception as exc:
+                self._emit(iid, "diagnosis_failed", error=str(exc))
+                return self._escalate(iid, f"Diagnosis failed: {exc}", [DETECTED])
+
+            self.store.update_incident(iid, self._now(), diagnosis=diagnosis)
+            self._emit(iid, "diagnosis_complete",
+                       category=diagnosis.get("category"),
+                       confidence=diagnosis.get("confidence"),
+                       source=diagnosis.get("source"))
+
+            if not self._cas(iid, DETECTED, ANALYZED, diagnosis=diagnosis, evidence=evidence):
+                return self.view(iid)
+
+            if diagnosis.get("category") == "NO_SYMPTOMS":
+                return self._escalate(iid, "Symptoms cleared; manual verification required.", [ANALYZED])
+
+            # Snapshot + fingerprint
+            try:
+                snapshot = self.backend.snapshot(ns, name)
+                fp = snapshot.get("fingerprint") or self.backend.fingerprint(ns, name)
+            except BackendError as exc:
+                return self._escalate(iid, f"Snapshot/fingerprint failed: {exc}", [ANALYZED])
+
+            self.store.update_incident(iid, self._now(), snapshot=snapshot)
+
+            # Planning
+            try:
+                plan, why = plan_remediation(iid, diagnosis, evidence, fp, self.s.max_memory_mi)
+            except Exception as exc:
+                return self._escalate(iid, f"Planning failed: {exc}", [ANALYZED])
+
+            if plan is None:
+                diagnosis = dict(diagnosis)
+                diagnosis["recommended_actions"] = [f"Manual investigation: {why}"]
+                self.store.update_incident(iid, self._now(), diagnosis=diagnosis)
+                return self._escalate(iid, f"no automated remediation: {why}", [ANALYZED])
+
+            # Safety
+            report = self.policy.check_plan(plan, self.backend, self._recent_actions())
+            self.store.update_incident(iid, self._now(),
+                                       plan=plan, plan_hash=plan.get("plan_hash"), safety=report)
+
+            if not self._cas(iid, ANALYZED, "PLANNED",
+                             plan=plan, plan_hash=plan["plan_hash"], safety=report):
+                return self.view(iid)
+
+            # OBSERVE → stay / force ANALYZED
+            if self.s.mode == OBSERVE:
+                self.store.update_incident(iid, self._now(), state=ANALYZED)
+                self._emit(iid, "observe_only",
+                           proposed=plan.get("actions", []),
+                           safety_allowed=report.get("allowed", False),
+                           note="OBSERVE mode: no cluster modifications.")
+                return self.view(iid)
+
+            # Safety rejection
+            if not report.get("allowed", False):
+                self._emit(iid, "safety_blocked", violations=report.get("violations", []))
+                return self._escalate(iid, self._safety_reason(report), ["PLANNED"])
+
+            # PLANNED → AWAITING_APPROVAL
+            expires = self._now() + self.s.approval_ttl_s
+            if not self._cas(iid, "PLANNED", AWAITING_APPROVAL,
+                             plan=plan, plan_hash=plan["plan_hash"],
+                             safety=report, expires_at=expires):
+                return self.view(iid)
+
+            self._emit(iid, "approval_requested", plan_hash=plan["plan_hash"])
+
+            # Autonomous eligibility
+            eligible, reason = self.policy.autonomous_eligible(plan, report)
+            if self.s.mode == AUTONOMOUS and eligible:
+                if not self.store.put_approval(iid, "policy_authorized", "policy", reason,
+                                               plan["plan_hash"], self._now()):
+                    return self._escalate(iid, "autonomous authorization record already exists",
+                                          [AWAITING_APPROVAL])
+                self._emit(iid, "policy_authorized", reason=reason)
+                return self._execute(iid, plan, approver="policy")
+
+            if self.s.mode == AUTONOMOUS:
+                self._emit(iid, "autonomy_declined", reason=reason)
+
+            return self.view(iid)

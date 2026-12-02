@@ -1,0 +1,5 @@
+kubernetes==37.0.2
+fastapi==0.162.4
+uvicorn==0.54.0
+pydantic==2.14.3
+starlette==1.10.0

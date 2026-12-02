@@ -1,0 +1,10 @@
+.git
+__pycache__
+*.db*
+.venv
+.venv-*
+.env
+token.txt
+reports
+tests
+data/chroma

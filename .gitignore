@@ -1,0 +1,14 @@
+.env
+.env.*
+.env.token
+.venv/
+.venv-1/
+**/.venv/
+**/.venv*/
+__pycache__/
+*.pyc
+.vscode/
+*.db
+*.db-shm
+*.db-wal
+.ipynb_checkpoints/
