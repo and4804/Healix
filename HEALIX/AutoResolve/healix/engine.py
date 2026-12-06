@@ -82,7 +82,8 @@ class HealixEngine:
         return self.store.cas_state(iid, froms, to, self._now(), **fields)
 
     def _escalate(self, iid: str, reason: str, from_states=None) -> dict:
-        from_states = from_states or list(TRANSITIONS.keys())
+        # Default: every state that may legally move to ESCALATED (excludes ESCALATED itself and terminal states).
+        from_states = from_states or [s for s, nxt in TRANSITIONS.items() if ESCALATED in nxt]
         if not self._cas(iid, from_states, ESCALATED, escalation_reason=reason):
             current = self._get(iid)["state"]
             if current != ESCALATED:
@@ -266,7 +267,7 @@ class HealixEngine:
                 raise ApprovalError("already_decided",
                                     "A decision has already been recorded for this incident", 409)
 
-            self._emit(iid, "approval_granted", approver=approver, reason=reason)
+            self._emit(iid, "approval_granted", actor=approver, approver=approver, reason=reason)
 
             # Required intermediate state
             if not self._cas(iid, AWAITING_APPROVAL, APPROVED):
@@ -291,7 +292,7 @@ class HealixEngine:
                                     "A decision has already been recorded for this incident", 409)
 
             self._cas(iid, AWAITING_APPROVAL, REJECTED, escalation_reason=reason)
-            self._emit(iid, "approval_rejected", approver=approver, reason=reason)
+            self._emit(iid, "approval_rejected", actor=approver, approver=approver, reason=reason)
             return self.view(iid)
 
     def _execute(self, iid: str, plan: dict, approver: str = "operator") -> dict:

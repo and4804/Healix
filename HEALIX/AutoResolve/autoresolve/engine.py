@@ -143,8 +143,9 @@ class Engine:
             self.emit(iid, "analysis_complete", "analyzer", category=diag.category, confidence=diag.confidence,
                       self_healable=diag.self_healable)
             if not diag.self_healable:
-                return self._escalate(iid, ANALYZED, f"{diag.category}: not safely self-healable "
-                                      f"(confidence {diag.confidence}); a human must investigate")
+                return self._escalate(iid, f"{diag.category}: not safely self-healable "
+                                      f"(confidence {diag.confidence}); a human must investigate",
+                                      from_states=ANALYZED)
             plan, why = planner.plan(iid, diag, view, self.cluster.fingerprint(ns, name))
             if plan is None:
                 return self._escalate(iid, f"no plan: {why}", from_states=ANALYZED)

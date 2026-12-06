@@ -52,7 +52,7 @@ main{padding:26px;max-width:1600px;width:100%;margin:auto}.heading{display:flex;
       <h1 id="pageTitle">Operations overview</h1>
       <p id="pageSub">Live telemetry and incident state from the HEALIX API.</p>
     </div>
-    <div class="actions"><span class="pill live">● LIVE CLUSTER</span></div>
+    <div class="actions"><span id="banner" class="pill">● connecting…</span><span id="diagnoser" class="pill">diagnoser: —</span></div>
   </div>
 
   <section class="cards">
@@ -69,7 +69,7 @@ main{padding:26px;max-width:1600px;width:100%;margin:auto}.heading{display:flex;
 <div id="toast" class="toast" hidden></div>
 
 <script>
-const API = "http://127.0.0.1:8000";
+const API = location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:8000";
 
 let token = localStorage.getItem("healix.api_token") || "";
 let incidents = [];
@@ -78,6 +78,9 @@ let pods = [];
 let auditData = null;
 let selectedIncident = null;
 let currentView = "overview";
+let config = null;
+let scenarios = [];
+let connected = false;
 
 const $ = id => document.getElementById(id);
 
@@ -312,6 +315,44 @@ function renderAudit() {
     `;
 }
 
+function simulatorPanel() {
+    if (!config || config.source !== "SIMULATION" || !scenarios.length) return "";
+    return `
+        <hr style="border-color:var(--line);margin:20px 0">
+        <label>Simulator: inject a scripted fault (simulation only)</label>
+        <div class="formrow" style="margin-top:8px">
+            <select id="scenarioSelect" class="input">
+                ${scenarios.map(s => `<option value="${esc(s.id)}">${esc(s.title)} (expected: ${esc(s.expected_outcome)})</option>`).join("")}
+            </select>
+            <button class="btn primary" onclick="injectScenario()">Inject fault</button>
+        </div>
+        <p class="small">Opens a real incident in the simulated cluster. Approve it in the Incidents tab.</p>`;
+}
+
+async function loadConfig() {
+    config = await api("/api/config");
+    const b = $("banner");
+    b.textContent = "● " + config.banner;
+    b.className = "pill" + (config.source === "LIVE CLUSTER" ? " live" : "");
+    b.style.color = config.source === "LIVE CLUSTER" ? "" : "var(--amber)";
+    $("diagnoser").textContent = "diagnoser: " + config.diagnoser + " · mode: " + config.mode;
+    if (config.source === "SIMULATION") {
+        try { scenarios = (await api("/api/simulate/scenarios")).scenarios || []; } catch { scenarios = []; }
+    }
+}
+
+async function injectScenario() {
+    const id = $("scenarioSelect").value;
+    try {
+        const r = await api("/api/simulate/" + encodeURIComponent(id), {method: "POST", body: "{}"});
+        toast(`Injected ${id}; ${r.created.length} incident(s) opened`);
+        currentView = "incidents";
+        await refreshAll();
+    } catch (e) {
+        toast("Simulate: " + e.message);
+    }
+}
+
 function renderActions() {
     return `
         <section class="section">
@@ -321,6 +362,8 @@ function renderActions() {
                 <p>Trigger a fresh scan of the live cluster to discover incident candidates.</p>
 
                 <button class="btn primary" onclick="scanNow()">▶ Run live scan</button>
+
+                ${simulatorPanel()}
 
                 <hr style="border-color:var(--line);margin:20px 0">
 
@@ -420,12 +463,11 @@ async function loadCluster() {
         }
 
         // Fetch pods
-        pods = await api("/api/cluster/pods?namespace=healix-demo");
-
-        // Normalize pod response
-        if (!Array.isArray(pods)) {
-            pods = pods.items || pods.pods || [];
-        }
+        const namespaces = [...new Set(deployments.map(d => d.namespace))];
+        const podSets = await Promise.all(
+            namespaces.map(ns => api("/api/cluster/pods?namespace=" + encodeURIComponent(ns)))
+        );
+        pods = podSets.flatMap(r => Array.isArray(r) ? r : (r.pods || r.items || []));
 
         // Update deployment health metric
         $("mDeploy").textContent =
@@ -469,8 +511,12 @@ async function loadIncidentDetail() {
                 <p>${esc(i.title || i.category || "")}</p>
             </div>
 
+            ${diagnosisSummary(i)}
+
+            ${approvalBox(i)}
+
             <div class="detailbox">
-                <h3>Diagnosis</h3>
+                <h3>Diagnosis (raw)</h3>
                 <pre>${esc(JSON.stringify(
                     i.diagnosis || i.analysis || i.result?.diagnosis || {},
                     null, 2
@@ -502,6 +548,54 @@ async function loadIncidentDetail() {
     } catch (e) {
         $("incidentDetail").innerHTML =
             `<div class="detailbox red">${esc(e.message)}</div>`;
+    }
+}
+
+function diagnosisSummary(i) {
+    const d = i.diagnosis || {};
+    if (!d.category) return "";
+    const notes = [
+        d.llm_confidence != null ? "LLM confidence " + d.llm_confidence : "",
+        d.rag_error ? "RAG error: " + d.rag_error : "",
+        d.llm_error ? "LLM error: " + d.llm_error : ""
+    ].filter(Boolean).join(" · ");
+    return `
+        <div class="detailbox">
+            <h3>Diagnosis summary</h3>
+            <p><b>${esc(d.category)}</b> · confidence ${esc(d.confidence)} · source ${esc(d.source)}</p>
+            <p>${esc(d.summary)}</p>
+            <p class="small">Cited knowledge: ${esc((d.citations || []).join(", ") || "none")}${notes ? " · " + esc(notes) : ""}</p>
+        </div>`;
+}
+
+function approvalBox(i) {
+    if (i.state !== "AWAITING_APPROVAL") return "";
+    const p = i.plan || {};
+    return `
+        <div class="detailbox">
+            <h3>Human approval required</h3>
+            <p>${esc(p.rationale)}</p>
+            <p class="small">Risk: ${esc(p.risk)} · nothing changes until you approve.</p>
+            <div class="formrow" style="margin-top:8px">
+                <input id="decisionReason" class="input" placeholder="Reason (optional)">
+                <button class="btn primary" onclick="decide('approve')">Approve &amp; run fix</button>
+                <button class="btn" onclick="decide('reject')">Reject</button>
+            </div>
+        </div>`;
+}
+
+async function decide(kind) {
+    const typed = ($("decisionReason")?.value || "").trim();
+    const reason = typed || (kind === "reject" ? "rejected from console" : "approved from console");
+    try {
+        await api(`/api/incidents/${encodeURIComponent(selectedIncident)}/${kind}`, {
+            method: "POST",
+            body: JSON.stringify({reason})
+        });
+        toast(kind === "approve" ? "Approved. Fix executed and verified." : "Rejected.");
+        await refreshAll();
+    } catch (e) {
+        toast("Decision: " + e.message);
     }
 }
 
@@ -543,15 +637,18 @@ function clearToken() {
 async function refreshAll() {
     try {
         await Promise.all([
+            loadConfig(),
             loadIncidents(),
             loadCluster(),
             loadAudit()
         ]);
 
+        connected = true;
         $("connection").textContent = "API connected";
         $("connection").className = "pill live";
 
     } catch (e) {
+        connected = false;
         $("connection").textContent = "API error";
         $("connection").className = "pill";
     }
@@ -568,16 +665,16 @@ document.querySelectorAll(".nav button").forEach(b => {
 // Initial dashboard rendering
 render();
 
-if (!token) {
-    currentView = "actions";
-    render();
-} else {
-    refreshAll();
-}
+refreshAll().then(() => {
+    if (!connected && !token) {
+        currentView = "actions";
+        render();
+    }
+});
 
-// Automatic refresh every 15 seconds
+// Automatic refresh every 15 seconds while connected
 setInterval(() => {
-    if (token) refreshAll();
+    if (connected) refreshAll();
 }, 15000);
 </script>
 </body>

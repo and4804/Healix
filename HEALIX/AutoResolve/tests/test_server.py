@@ -68,7 +68,7 @@ class ApiFlow(Http):
     def test_dashboard_served_and_script_parses(self):
         with urllib.request.urlopen(self.base + "/") as r:
             html = r.read().decode()
-        self.assertIn("AutoResolve", html)
+        self.assertIn("HEALIX", html)
         if shutil.which("node"):
             js = re.search(r"<script>(.*?)</script>", html, re.S).group(1)
             p = os.path.join(tempfile.mkdtemp(), "d.js")

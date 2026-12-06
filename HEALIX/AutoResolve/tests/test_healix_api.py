@@ -105,5 +105,29 @@ class SimulationBackend(unittest.TestCase):
         self.assertEqual(eng.approve(opened[0], "alice")["state"], "RESOLVED")
 
 
+class SimulatorRoutes(unittest.TestCase):
+    def mock_client(self):
+        s = Settings(backend="mock", mode=APPROVAL, remediation_namespaces=("shop",), unhealthy_grace_s=0)
+        app = create_app(MockClusterBackend(seed=1), s, TOKENS, start_monitor=False, store=HealixStore())
+        app.state.engine.verify_stable_s = 0
+        return TestClient(app)
+
+    def test_inject_scenario_opens_incident_and_requires_admin(self):
+        c = self.mock_client()
+        self.assertEqual(len(c.get("/api/simulate/scenarios", headers=H("v")).json()["scenarios"]), len(SCENARIOS))
+        self.assertEqual(c.post("/api/simulate/oom_killed", headers=H("a")).status_code, 403)   # approver is not admin
+        self.assertEqual(c.post("/api/simulate/nope", headers=H("r")).status_code, 404)
+        r = c.post("/api/simulate/oom_killed", headers=H("r"))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.json()["created"]), 1)
+        inc = c.get("/api/incidents", headers=H("v")).json()
+        self.assertEqual(inc[0]["state"] if isinstance(inc, list) else inc["incidents"][0]["state"], "AWAITING_APPROVAL")
+
+    def test_simulate_routes_do_not_exist_on_a_live_backend(self):
+        c, *_ = client()                                  # FakeBackend.live is True
+        self.assertEqual(c.post("/api/simulate/oom_killed", headers=H("r")).status_code, 404)
+        self.assertEqual(c.get("/api/simulate/scenarios", headers=H("v")).status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main()

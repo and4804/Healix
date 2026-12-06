@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field
 from . import __version__
 from .backends.base import BackendError, ClusterBackend, to_dict
 from .config import Settings
-from .diagnosis import GroqDiagnoser, RuleDiagnoser
+from .diagnosis import GroqDiagnoser, RAGDiagnoser, RuleDiagnoser
 from .engine import EngineError, HealixEngine
 from .monitor import Monitor
 from .store import HealixStore, StoreError
@@ -119,18 +119,25 @@ def create_app(
 
     store = store or HealixStore(settings.db_path)
 
-    # Rule-based diagnosis is used for simulation, when the provider is disabled,
-    # or when no Groq API key is configured (such as in API unit tests).
-    # Groq is initialized only when explicitly enabled and credentials are present.
+    # Diagnoser selection (the category and remediation plan are always rule-based + SafetyPolicy):
+    #   Groq + RAG : GROQ_API_KEY set, LLM_PROVIDER not disabled, and a live cluster
+    #                (or HEALIX_LLM_IN_SIMULATION=1 to demo the LLM against the simulator)
+    #   RAG only   : HEALIX_RAG=1 (local retrieval, no API key, no data leaves the machine)
+    #   Rules only : default (also used by unit tests)
     source = str(settings.data_source).strip().upper()
     llm_provider = os.environ.get("LLM_PROVIDER", "groq").strip().lower()
     groq_api_key = os.environ.get("GROQ_API_KEY", "").strip()
-
     simulation_sources = {"SIMULATION", "MOCK", "DEMO", "NONE"}
-    if source in simulation_sources or llm_provider in {"none", "rule", "rules", "disabled"} or not groq_api_key:
-        diagnoser = RuleDiagnoser()
-    else:
+    llm_enabled = llm_provider not in {"none", "rule", "rules", "disabled"} and bool(groq_api_key)
+    llm_in_sim = os.environ.get("HEALIX_LLM_IN_SIMULATION") == "1"
+    rag_enabled = os.environ.get("HEALIX_RAG", "").strip().lower() in ("1", "true", "yes")
+
+    if llm_enabled and (source not in simulation_sources or llm_in_sim):
         diagnoser = GroqDiagnoser()
+    elif rag_enabled:
+        diagnoser = RAGDiagnoser()
+    else:
+        diagnoser = RuleDiagnoser()
 
     engine = HealixEngine(
         backend,
@@ -359,6 +366,7 @@ def create_app(
             "version": __version__,
             "source": settings.data_source,
             "mode": settings.mode,
+            "diagnoser": type(engine.diagnoser).__name__,
             "protected_namespaces": settings.protected_namespaces,
             "remediation_namespaces": settings.remediation_namespaces,
             "approval_ttl_s": settings.approval_ttl_s,
@@ -410,6 +418,29 @@ def create_app(
     @app.post("/api/scan")
     def scan(_=Depends(admin)):
         return {"created": monitor.reconcile()}
+
+    # Simulator only: inject a scripted fault so the whole pipeline can be demonstrated without a
+    # cluster. These routes are registered ONLY for the mock backend; they cannot exist against
+    # a live cluster.
+    from .backends.mock import MockClusterBackend
+    if isinstance(backend, MockClusterBackend):
+        from autoresolve.scenarios import SCENARIOS
+
+        @app.get("/api/simulate/scenarios")
+        def simulate_list(_=Depends(viewer)):
+            return {"scenarios": [
+                {"id": s.id, "title": s.title, "namespace": s.namespace, "deployment": s.deployment,
+                 "description": s.description, "expected_outcome": s.expected_state}
+                for s in SCENARIOS.values()]}
+
+        @app.post("/api/simulate/{scenario_id}")
+        def simulate_inject(scenario_id: str, _=Depends(admin)):
+            scenario = SCENARIOS.get(scenario_id)
+            if scenario is None:
+                raise HTTPException(status_code=404, detail="unknown scenario")
+            scenario.inject(backend.cluster)
+            backend.cluster.tick(5)          # let the fault surface in pod status, events and logs
+            return {"injected": scenario_id, "created": monitor.reconcile()}
 
     @app.get("/api/cluster/deployments")
     def deployments(namespace: str | None = None, _=Depends(viewer)):

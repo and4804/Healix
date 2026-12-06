@@ -1,0 +1,9 @@
+# Single-node Kind cluster: much lighter than kind-config.yaml (recommended with Podman on a laptop).
+# A single control-plane node is schedulable by default in Kind, so the demo workloads run on it.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: healix
+nodes:
+  - role: control-plane
+    # Pinned to the oldest image shipped with this kind release (v1.37.0 is brand new and failed to start kubelet under Podman/WSL2).
+    image: kindest/node:v1.34.11@sha256:44e222ee2132dab25ff87301682f89eb82c7880ea3a1bf543bfe9708fd08d67d

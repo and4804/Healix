@@ -10,7 +10,7 @@ third-party dependencies (Python 3.10+; tested on 3.12).
 ## Run it
 
 ```bash
-python3 -m unittest discover -s tests -t . -v        # 46 tests
+python3 -m unittest discover -s tests -t . -v        # simulator + HEALIX tests
 python3 -m autoresolve evaluate --seeds 5            # reproducible evaluation -> reports/
 python3 -m autoresolve demo                          # all 11 scenarios in the terminal
 python3 -m autoresolve serve --port 8080 --allow-reset   # dashboard at http://127.0.0.1:8080
@@ -20,6 +20,8 @@ Optional: `AUTORESOLVE_APPROVER_TOKEN=secret python3 -m autoresolve serve` makes
 the header `X-Approver-Token` (the dashboard shows a token field).
 
 ## Dashboard walkthrough
+> The original simulator dashboard was replaced by the HEALIX console. For the simulator UI run `python -m healix serve` with `HEALIX_BACKEND=mock` (see `DEMO.md`); the `autoresolve` server still provides the JSON API and CLI.
+
 1. Open the dashboard, choose a scenario, press **Start mock incident**.
 2. The incident stops at the **Approval gate** with the diagnosis, the exact settings that will change, and the safety review.
 3. Enter your name and press **Approve and run fix** (or reject with a reason). The fix runs, is verified, and the timeline fills in.

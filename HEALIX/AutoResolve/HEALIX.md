@@ -54,7 +54,15 @@ python -m healix serve            # http://127.0.0.1:8000/docs
 
 ## Run it against a real Kind cluster
 
-Prereqs: Docker Desktop, `kind`, `kubectl`.
+Prereqs: a container engine (**Podman Desktop or Docker Desktop**), `kind`, `kubectl`. Easiest path, which auto-detects the engine
+(see "Using Podman Desktop" below for the one-time Podman setup):
+
+```powershell
+.\scripts\kind-up.ps1 -Small          # add -Engine podman|docker to force one; omit -Small for the 3-node cluster
+.\scripts\kind-down.ps1               # delete the cluster when done
+```
+
+The manual steps below do the same thing with Docker.
 
 ```powershell
 kind create cluster --config deploy/kind/kind-config.yaml
@@ -82,8 +90,40 @@ Expected with `deploy/demo/workloads.yaml`: `oom-app` -> OOM_KILLED, plan "memor
 `./deploy/demo/inject-bad-release.sh` on `healthy-web` -> IMAGE_PULL_BACKOFF with a medium-risk rollback plan.
 *These expectations come from reading the code and unit tests, not from an observed cluster run.*
 
-Run HEALIX in the cluster instead: build the image, `kind load docker-image healix:0.1.0 --name healix`, create the
+Run HEALIX in the cluster instead: build the image (`.\scripts\kind-up.ps1 -LoadImage`, or `kind load docker-image healix:0.1.0 --name healix` with Docker), create the
 `healix-secrets` Secret (see comment in `deploy/k8s/10-app.yaml`), apply `deploy/demo/workloads.yaml` first, then `deploy/k8s`.
+
+## Using Podman Desktop instead of Docker
+
+Kind supports Podman natively. One-time setup:
+
+1. Install Podman Desktop. It needs WSL2 on Windows (`wsl --install` in an admin PowerShell, then reboot).
+2. Kind needs a **rootful** machine with enough memory. Check what exists with `podman machine list`.
+   - No machine yet (error `podman-machine-default: VM does not exist`): create one, rootful from the start:
+     ```powershell
+     podman machine init --rootful --cpus 4 --memory 4096 --disk-size 30
+     podman machine start
+     ```
+   - Machine already exists: `podman machine stop`, then `podman machine set --rootful --cpus 4 --memory 4096`, then `podman machine start`.
+
+   - Machine created in Podman Desktop under another name (for example `podman-machine-default-2`): the CLI only knows the
+     default name, so commands like `podman machine stop` say "VM does not exist". Point the CLI at it instead:
+     `podman system connection list`, then `podman system connection default podman-machine-default-2-root`.
+
+   (4096 MB is enough with `-Small`; use 6144 for the 3-node cluster.)
+3. Install `kind` and `kubectl` (for example `winget install Kubernetes.kind Kubernetes.kubectl`).
+4. `.\scripts\kind-up.ps1 -Engine podman -Small`. The script sets `KIND_EXPERIMENTAL_PROVIDER=podman` for its own session and checks the machine is rootful.
+
+If you run `kind` by hand, set `$env:KIND_EXPERIMENTAL_PROVIDER = "podman"` in that PowerShell session first.
+
+Differences from Docker that the scripts already handle:
+- `kind load docker-image` does not work with Podman. Use `podman save` then `kind load image-archive` (`-LoadImage` does this).
+- Tag the image `docker.io/library/healix:0.1.0`; a plain `healix:0.1.0` becomes `localhost/healix` under Podman and the cluster will not find it.
+- Build with `podman build --format docker` so the Dockerfile `HEALTHCHECK` is kept.
+- `deploy/demo/inject-bad-release.ps1` replaces the bash script on Windows.
+
+Recommended: run HEALIX itself with plain Python on your machine (as in the steps above) and only the *cluster* in Podman.
+`docker-compose.yml` is untested with `podman compose`, and a containerised HEALIX cannot reach Kind's `127.0.0.1` API address without host networking.
 
 ## API (all `/api/*` need `Authorization: Bearer <token>`)
 
@@ -113,5 +153,9 @@ Roles from `HEALIX_API_TOKENS="user=token:role,..."` (tokens >= 16 chars): `view
 | `HEALIX_API_TOKENS` | required | `user=token:role,...` |
 | `HEALIX_DEV_INSECURE` | unset | `1` = anonymous admin, **mock backend only** |
 | `HEALIX_PROMETHEUS_URL`, `HEALIX_LOKI_URL`, `HEALIX_GRAFANA_URL` | unset | Reserved; integrations not implemented yet |
+| `GROQ_API_KEY`, `LLM_MODEL`, `LLM_PROVIDER` | unset / `openai/gpt-oss-20b` / `groq` | LLM explanation layer (optional). `LLM_PROVIDER=none` forces rules only |
+| `HEALIX_RAG` | unset | `1` = local retrieval over `data/kb` without any API key (needs `chromadb`, `fastembed`) |
+| `HEALIX_LLM_IN_SIMULATION` | unset | `1` = allow the LLM against the simulator (demo only) |
+| `HEALIX_KB_DIR`, `HEALIX_VECTOR_DIR` | `data/kb`, `data/chroma` | Knowledge base and vector store locations (use a writable volume in containers) |
 
 Invalid values stop startup with a clear error.
